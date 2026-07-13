@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Feature verification for duo (KDE port) against mocked KDE/sysfs environment
-export PATH="/home/claude/test/mocks:$PATH"
-export DUO_BACKLIGHT_DIR=/home/claude/test/sys/class/backlight
-export DUO_BAT_THRESHOLD=/home/claude/test/sys/class/power_supply/BAT0/charge_control_end_threshold
-export DUO_INPUT_DEVICES=/home/claude/test/input-devices
-export DUO_USB_WATCH=/home/claude/test/sys
+TESTDIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
+export PATH="$TESTDIR/mocks:$PATH"
+export DUO_BACKLIGHT_DIR=$TESTDIR/sys/class/backlight
+export DUO_BAT_THRESHOLD=$TESTDIR/sys/class/power_supply/BAT0/charge_control_end_threshold
+export DUO_INPUT_DEVICES=$TESTDIR/input-devices
+export DUO_USB_WATCH=$TESTDIR/sys
 export DUO_TEST_LOG=/tmp/duo-test.log
-DUO=/home/claude/duo-cachyos-kde/duo
+DUO="$TESTDIR/../duo"
 PASS=0; FAIL=0
 ok()   { echo "  PASS: $1"; PASS=$((PASS+1)); }
 bad()  { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
@@ -73,17 +74,17 @@ grep -q 'output.eDP-2.enable' "$DUO_TEST_LOG" && grep -q 'output.eDP-2.position.
   && ok "keyboard removed -> both on, eDP-2 at y=1029 (computed from mode/scale)" || { bad "detached case"; cat "$DUO_TEST_LOG"; }
 
 # y-offset fallback path: kscreen JSON without logical .size -> compute round(1800/1.75)=1029
-clearlog; export DUO_TEST_KSCREEN=/home/claude/test/kscreen-nosize.json
+clearlog; export DUO_TEST_KSCREEN=$TESTDIR/kscreen-nosize.json
 "$DUO" both
 grep -q 'output.eDP-2.position.0,1029' "$DUO_TEST_LOG" \
   && ok "computed y = round(1800/1.75) = 1029 (kscreen without .size field)" || { bad "fallback y"; grep position "$DUO_TEST_LOG"; }
-export DUO_TEST_KSCREEN=/home/claude/test/kscreen-both.json
+export DUO_TEST_KSCREEN=$TESTDIR/kscreen-both.json
 
 # external display connected -> auto management must NOT touch layout
-clearlog; export DUO_TEST_KSCREEN=/home/claude/test/kscreen-ext.json
+clearlog; export DUO_TEST_KSCREEN=$TESTDIR/kscreen-ext.json
 "$DUO" set-displays
 [ ! -s "$DUO_TEST_LOG" ] && ok "external monitor present -> no auto reconfigure" || { bad "external monitor case"; cat "$DUO_TEST_LOG"; }
-export DUO_TEST_KSCREEN=/home/claude/test/kscreen-both.json
+export DUO_TEST_KSCREEN=$TESTDIR/kscreen-both.json
 
 # watch-displays: initial apply + 1 usb event -> reapplies
 clearlog; echo 1 > /tmp/duo-inotify-count; export DUO_TEST_KB=1
@@ -95,10 +96,10 @@ c=$(grep -c 'output.eDP-2.disable' "$DUO_TEST_LOG")
 clearlog
 "$DUO" toggle
 grep -q 'output.eDP-2.disable' "$DUO_TEST_LOG" && ok "toggle from both -> top" || bad "toggle both->top"
-clearlog; export DUO_TEST_KSCREEN=/home/claude/test/kscreen-top.json
+clearlog; export DUO_TEST_KSCREEN=$TESTDIR/kscreen-top.json
 "$DUO" toggle
 grep -q 'output.eDP-2.enable' "$DUO_TEST_LOG" && ok "toggle from top -> both" || bad "toggle top->both"
-export DUO_TEST_KSCREEN=/home/claude/test/kscreen-both.json
+export DUO_TEST_KSCREEN=$TESTDIR/kscreen-both.json
 
 echo "================ 5. AUTOMATIC ROTATION ================"
 # orientation left-up with keyboard removed -> portrait side-by-side, eDP-2 first, rotation left, eDP-1 at x=1029
