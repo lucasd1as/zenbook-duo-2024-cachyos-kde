@@ -92,11 +92,4 @@ monitor-sensor --accel                 # confirm iio-sensor-proxy sees the accel
 ```
 If your unit's panels enumerate reversed (eDP-1/eDP-2 swapped — seen on some multi-GPU laptops, unlikely here), the fix is swapping the two output names at the top of each layout block.
 
-## Source-validated assumptions (against KDE's actual code, July 2026)
 
-Context7 has no KScreen/KWin corpus, so validation was done against the upstream source (KDE GitHub mirrors), which is the documentation of record:
-
-- `kscreen-doctor` grammar (`libkscreen/src/doctor/doctor.cpp`): `output.<q>.enable|disable`, `.mode.<WxH@Hz>`, `.position.x,y`, `.scale.<f>`, `.priority.<n>`, `.rotation.<none|normal|left|right|inverted|flipped*>`. Mode strings match against `WxH@round(refreshRate)`, so `2880x1800@120` matches the panel's real 119.999 Hz.
-- `-j` JSON schema (`configserializer.cpp`): `.outputs[]` with `name`, `enabled`, `connected`, `currentModeId`, `scale`, `rotation` (int), `pos`, `size`, `modes[].{id,name,size,refreshRate}`.
-- **Gotcha found and fixed during validation:** on the Wayland backend (`waylandoutputdevice.cpp`), the JSON `.size` field is the NATIVE mode resolution (transposed when rotated), not the logical size. The y-offset is therefore always computed as `round(mode height / scale)`, never read from `.size`.
-- KWin touch/pen mapping (`kwin/src/backends/libinput/connection.cpp:715`): per-device config group is literally `[Libinput][vendor decimal][product decimal][device name]`; `OutputName` and `Enabled` are real keys (`device.cpp` config table). Hence `[Libinput][1267][16987][ELAN...425B] OutputName=eDP-1`.
