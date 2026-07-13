@@ -5,10 +5,11 @@ KDE port of [alesya-h/zenbook-duo-2024-ux8406ma-linux](https://github.com/alesya
 ## Install
 
 ```bash
-duo-cachyos-kde/install.sh
+git clone https://github.com/lucasd1as/zenbook-duo-2024-cachyos-kde
+zenbook-duo-2024-cachyos-kde/duo-cachyos-kde/install.sh
 ```
 
-Then add the `i915.enable_psr=0` kernel parameter (see notes below) and reboot.
+Then reboot. The installer pulls dependencies, installs the scripts and services, and adds the `i915.enable_psr=0` kernel parameter (see notes below).
 
 ## Commands
 
@@ -28,7 +29,7 @@ After install, detaching the keyboard turns on both panels, docking it turns off
 ## Notes
 
 - The CachyOS live ISO can hang on a black screen on this laptop. Boot the ISO with the nomodeset option, install, then boot the installed system normally without it.
-- Panel Self Refresh causes flicker on these OLEDs. Add `i915.enable_psr=0`: on CachyOS with systemd-boot, append it to `LINUX_OPTIONS` in `/etc/sdboot-manage.conf` and run `sudo sdboot-manage gen`; with GRUB, use `GRUB_CMDLINE_LINUX_DEFAULT` and `grub-mkconfig`.
+- Panel Self Refresh causes flicker on these OLEDs, so `i915.enable_psr=0` is required. The installer adds it via sdboot-manage or GRUB; with another bootloader, add it to the kernel command line yourself.
 - The webcam is an Intel IPU6 MIPI device, not UVC. It needs `libcamera` and the PipeWire camera plugin, and only works in apps that use PipeWire cameras (Firefox, recent Chromium).
 - The bottom panel occasionally comes back in the wrong state after suspend. The watch-displays service corrects it on the next USB event, or run `duo set-displays`. `duo-resume.service` re-applies the charge limit, which can reset across suspend.
 - To run both panels at 60 Hz on battery: `DUO_MODE=2880x1800@60 duo both`.

@@ -10,12 +10,14 @@ fi
 echo "==> Installing dependencies (pacman)"
 sudo pacman -S --needed --noconfirm \
   inotify-tools iio-sensor-proxy jq usbutils python-pyusb \
-  libwacom sof-firmware power-profiles-daemon
+  libwacom sof-firmware power-profiles-daemon \
+  libcamera pipewire-libcamera
 
 echo "==> Installing duo to /opt/duo"
 sudo mkdir -p /opt/duo
 sudo install -m 755 duo /opt/duo/duo
 sudo install -m 644 bk.py /opt/duo/bk.py
+sudo ln -sf /opt/duo/duo /usr/local/bin/duo
 
 echo "==> Installing udev rules"
 sudo install -m 644 udev/99-zenbook-duo.rules /etc/udev/rules.d/
@@ -43,12 +45,35 @@ echo "==> Installing ICC color profiles to ~/.local/share/icc (apply per-display
 mkdir -p "$HOME/.local/share/icc"
 cp -n icc_color_profiles/* "$HOME/.local/share/icc/" 2>/dev/null || true
 
+echo "==> Kernel parameter i915.enable_psr=0 (OLED flicker fix)"
+PSR_PARAM="i915.enable_psr=0"
+SDBOOT_CONF="${SDBOOT_CONF:-/etc/sdboot-manage.conf}"
+GRUB_CONF="${GRUB_CONF:-/etc/default/grub}"
+add_param() { # $1 = config file, $2 = variable name
+  if grep -qF "$PSR_PARAM" "$1"; then
+    echo "    already set in $1"
+    return 1
+  fi
+  sudo cp "$1" "$1.bak"
+  if grep -q "^$2=\"" "$1"; then
+    sudo sed -i "s/^\($2=\"[^\"]*\)\"/\1 $PSR_PARAM\"/" "$1"
+  else
+    echo "$2=\"$PSR_PARAM\"" | sudo tee -a "$1" > /dev/null
+  fi
+  echo "    added to $1 (backup: $1.bak)"
+}
+if grep -qwF "$PSR_PARAM" /proc/cmdline 2>/dev/null; then
+  echo "    already active on the running kernel"
+elif [ -f "$SDBOOT_CONF" ]; then
+  if add_param "$SDBOOT_CONF" LINUX_OPTIONS; then sudo sdboot-manage gen; fi
+elif [ -f "$GRUB_CONF" ]; then
+  if add_param "$GRUB_CONF" GRUB_CMDLINE_LINUX_DEFAULT; then sudo grub-mkconfig -o /boot/grub/grub.cfg; fi
+else
+  echo "    couldn't detect the bootloader config; add $PSR_PARAM to your kernel command line manually"
+fi
+
 cat << 'EOM'
 
-Done. Remaining manual steps (see README-CACHYOS-KDE.md):
-  1. Add kernel parameter i915.enable_psr=0 (OLED flicker fix)
-     CachyOS/systemd-boot: append to LINUX_OPTIONS in /etc/sdboot-manage.conf
-     then: sudo sdboot-manage gen
-  2. Reboot.
-  3. Detach/attach the keyboard: bottom panel should follow automatically.
+Done. Reboot to pick up the kernel parameter, then detach/attach the
+keyboard: the bottom panel should follow automatically.
 EOM
