@@ -1,0 +1,6 @@
+# ASUS Zenbook Duo 2024 (UX8406MA)
+# Allow logged-in user to poke the detachable keyboard's backlight endpoint (bk.py)
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1b2c", TAG+="uaccess"
+# Make the bottom-panel backlight writable by the video group (optional; the
+# systemd unit runs as root anyway, this is for manual `duo sync-backlight`)
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"

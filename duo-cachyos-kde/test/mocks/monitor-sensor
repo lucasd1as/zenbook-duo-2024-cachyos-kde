@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+echo "    Waiting for iio-sensor-proxy to appear"
+echo "+++ iio-sensor-proxy appeared"
+echo "=== Has accelerometer (orientation: normal)"
+echo "Accelerometer orientation changed: left-up"
+echo "Accelerometer orientation changed: normal"

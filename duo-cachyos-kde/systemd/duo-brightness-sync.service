@@ -1,0 +1,12 @@
+[Unit]
+Description=Zenbook Duo: sync bottom panel brightness to top panel
+After=multi-user.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1
+ExecStart=/opt/duo/duo watch-backlight
+
+[Install]
+WantedBy=multi-user.target

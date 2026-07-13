@@ -1,0 +1,306 @@
+#!/usr/bin/env bash
+# duo - ASUS Zenbook Duo 2024 (UX8406MA) helper for KDE Plasma 6 (Wayland)
+# Port of alesya-h/zenbook-duo-2024-ux8406ma-linux from GNOME/Mutter to KDE/KWin.
+#   gnome-monitor-config -> kscreen-doctor
+#   dconf tablet mapping -> kwinrc [Libinput] OutputName + kwin reconfigure
+# Brightness sync, battery limiter and keyboard backlight are DE-agnostic and kept.
+#
+# Targets: CachyOS (Arch), Plasma 6.x, Wayland session, kernel >= 6.10.
+
+set -o pipefail
+cd "$(dirname "$(realpath "$0")")"
+
+# ---------------------------------------------------------------------------
+# CONFIG - 3K OLED model defaults (2880x1800@120). For the 1080p model set:
+#   DUO_MODE="1920x1200@60"  DUO_SCALE=1
+# ---------------------------------------------------------------------------
+PREFERRED_MODE="${DUO_MODE:-2880x1800@120}"
+UI_SCALE="${DUO_SCALE:-1.75}"
+KB_USB_ID="0b05:1b2c"          # detachable keyboard, docked over USB
+TOP_TOUCH_PID="425b"           # ELAN 04f3:425b -> top panel (eDP-1)
+BOT_TOUCH_PID="425a"           # ELAN 04f3:425a -> bottom panel (eDP-2)
+
+# Overridable for testing; real defaults on hardware
+BACKLIGHT_DIR="${DUO_BACKLIGHT_DIR:-/sys/class/backlight}"
+BAT_THRESHOLD="${DUO_BAT_THRESHOLD:-/sys/class/power_supply/BAT0/charge_control_end_threshold}"
+INPUT_DEVICES="${DUO_INPUT_DEVICES:-/proc/bus/input/devices}"
+USB_WATCH_GLOB="${DUO_USB_WATCH:-/dev/bus/usb/*/}"
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+function ksd { kscreen-doctor "$@"; }
+
+# Auto-detect the bottom panel's backlight node (card enumeration varies)
+function bottom-backlight {
+  local bl
+  bl="$(ls "$BACKLIGHT_DIR" | grep -m1 'eDP-2')"
+  echo "${bl:-card1-eDP-2-backlight}"
+}
+
+function keyboard-is-attached {
+  lsusb | grep -q "$KB_USB_ID"
+}
+
+function external-display-connected {
+  ksd -j 2>/dev/null | jq -e '
+    [.outputs[] | select(.connected and ((.name // "") | test("^eDP-[12]$") | not))]
+    | length > 0' >/dev/null 2>&1
+}
+
+# Logical (scaled) height of eDP-1 in landscape = y offset for the bottom panel.
+# NOTE (validated against libkscreen source): on the Wayland backend, the JSON
+# ".size" field is the NATIVE mode resolution (transposed when rotated), not
+# the logical size -- so we always compute round(current mode height / scale).
+# Final fallback 1029 (= round(1800/1.75)) if the query fails.
+function logical-height {
+  local h
+  h="$(ksd -j 2>/dev/null | jq -r '
+    .outputs[] | select(.name=="eDP-1") | . as $o |
+    ( ($o.modes[]? | select(.id==$o.currentModeId) | .size.height)
+      / ($o.scale // 1) + 0.5 | floor )' 2>/dev/null | head -n1)"
+  case "$h" in
+    ''|null|*[!0-9]*) echo 1029 ;;
+    *) echo "$h" ;;
+  esac
+}
+
+function get-orientation {
+  gdbus call --system --dest net.hadess.SensorProxy \
+    --object-path /net/hadess/SensorProxy \
+    --method org.freedesktop.DBus.Properties.Get \
+    net.hadess.SensorProxy AccelerometerOrientation 2>/dev/null \
+    | sed "s/.*<'\([^']*\)'>.*/\1/"
+}
+
+# Find libinput device names for a given ELAN product id (hex, lowercase)
+function touch-device-names {
+  awk -v pid="$1" '
+    BEGIN{RS=""; FS="\n"}
+    tolower($0) ~ "vendor=04f3 product=" pid {
+      for (i=1;i<=NF;i++) if ($i ~ /^N: Name=/) {
+        gsub(/^N: Name="|"$/, "", $i); print $i
+      }
+    }' "$INPUT_DEVICES"
+}
+
+function kwin-reconfigure {
+  qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure 2>/dev/null \
+    || qdbus org.kde.KWin /KWin reconfigure 2>/dev/null \
+    || busctl --user call org.kde.KWin /KWin org.kde.KWin reconfigure 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------
+# commands
+# ---------------------------------------------------------------------------
+case "$1" in
+
+  # ---- display layouts ----------------------------------------------------
+  top)
+    ksd output.eDP-1.enable \
+        output.eDP-1.mode.$PREFERRED_MODE \
+        output.eDP-1.scale.$UI_SCALE \
+        output.eDP-1.rotation.none \
+        output.eDP-1.position.0,0 \
+        output.eDP-1.priority.1 \
+        output.eDP-2.disable
+    ;;
+
+  bottom)
+    ksd output.eDP-2.enable \
+        output.eDP-2.mode.$PREFERRED_MODE \
+        output.eDP-2.scale.$UI_SCALE \
+        output.eDP-2.rotation.none \
+        output.eDP-2.position.0,0 \
+        output.eDP-2.priority.1 \
+        output.eDP-1.disable
+    ;;
+
+  both)
+    y=$(logical-height)
+    ksd output.eDP-1.enable \
+        output.eDP-1.mode.$PREFERRED_MODE \
+        output.eDP-1.scale.$UI_SCALE \
+        output.eDP-1.rotation.none \
+        output.eDP-1.position.0,0 \
+        output.eDP-1.priority.1 \
+        output.eDP-2.enable \
+        output.eDP-2.mode.$PREFERRED_MODE \
+        output.eDP-2.scale.$UI_SCALE \
+        output.eDP-2.rotation.none \
+        output.eDP-2.position.0,$y \
+        output.eDP-2.priority.2
+    ;;
+
+  # ---- portrait (device sideways, panels side by side) ---------------------
+  left-up)
+    x=$(logical-height)   # rotated panel's logical width == landscape height
+    ksd output.eDP-2.enable \
+        output.eDP-2.mode.$PREFERRED_MODE \
+        output.eDP-2.scale.$UI_SCALE \
+        output.eDP-2.rotation.left \
+        output.eDP-2.position.0,0 \
+        output.eDP-2.priority.1 \
+        output.eDP-1.enable \
+        output.eDP-1.mode.$PREFERRED_MODE \
+        output.eDP-1.scale.$UI_SCALE \
+        output.eDP-1.rotation.left \
+        output.eDP-1.position.$x,0 \
+        output.eDP-1.priority.2
+    ;;
+
+  right-up)
+    x=$(logical-height)
+    ksd output.eDP-1.enable \
+        output.eDP-1.mode.$PREFERRED_MODE \
+        output.eDP-1.scale.$UI_SCALE \
+        output.eDP-1.rotation.right \
+        output.eDP-1.position.0,0 \
+        output.eDP-1.priority.1 \
+        output.eDP-2.enable \
+        output.eDP-2.mode.$PREFERRED_MODE \
+        output.eDP-2.scale.$UI_SCALE \
+        output.eDP-2.rotation.right \
+        output.eDP-2.position.$x,0 \
+        output.eDP-2.priority.2
+    ;;
+
+  # ---- auto logic -----------------------------------------------------------
+  normal|bottom-up)
+    if keyboard-is-attached; then "$0" top; else "$0" both; fi
+    ;;
+
+  set-displays)
+    if ! external-display-connected; then "$0" normal; fi
+    ;;
+
+  apply-orientation)
+    o="$(get-orientation)"
+    case "$o" in
+      normal|bottom-up|left-up|right-up) "$0" "$o" ;;
+      *) "$0" set-displays ;;   # undefined / no sensor -> sane default
+    esac
+    ;;
+
+  toggle)
+    if ksd -j 2>/dev/null | jq -e '.outputs[] | select(.name=="eDP-2" and .enabled)' >/dev/null 2>&1; then
+      "$0" top
+    else
+      "$0" both
+    fi
+    ;;
+
+  status)
+    ksd -j 2>/dev/null | jq -r '
+      def rotname: if .==1 then "normal" elif .==2 then "left"
+                   elif .==4 then "inverted" elif .==8 then "right"
+                   else tostring end;
+      .outputs[] | select(.connected) | . as $o |
+      ($o.modes[]? | select(.id==$o.currentModeId)) as $m |
+      [ $o.name,
+        (if $o.enabled then "ON" else "OFF" end),
+        "\($m.size.width)x\($m.size.height)@\($m.refreshRate|round)",
+        "scale \($o.scale)",
+        "rot \($o.rotation|rotname)"
+      ] | join("\t")'
+    ;;
+
+  # ---- watchers -------------------------------------------------------------
+  watch-displays)
+    "$0" apply-orientation
+    while inotifywait -qq -e attrib -e create -e delete $USB_WATCH_GLOB ; do
+      if ! external-display-connected; then
+        "$0" apply-orientation
+      fi
+    done
+    ;;
+
+  watch-rotation)
+    monitor-sensor --accel |
+      stdbuf -oL grep orientation |
+      stdbuf -oL cut -d: -f2 |
+      stdbuf -oL sed 's/[ )]//g' |
+      while IFS= read -r o; do
+        case "$o" in
+          normal|bottom-up|left-up|right-up) "$0" "$o" ;;
+        esac
+      done
+    ;;
+
+  # ---- touch / pen mapping (KWin) --------------------------------------------
+  # Writes per-device OutputName into kwinrc and live-reloads KWin.
+  # Equivalent of the repo's dconf mapping; no Mutter/compositor patch needed --
+  # the libwacom elan-425a/425b descriptors are merged upstream and already
+  # ship in Arch's libwacom package.
+  set-tablet-mapping)
+    map_one() { # $1=vid_dec $2=pid_dec $3=devname $4=output
+      kwriteconfig6 --file kwinrc \
+        --group Libinput --group "$1" --group "$2" --group "$3" \
+        --key OutputName "$4"
+      echo "mapped [$1/$2] '$3' -> $4"
+    }
+    found=0
+    while IFS= read -r name; do
+      [ -n "$name" ] && { map_one 1267 16987 "$name" "eDP-1"; found=1; }  # 04f3:425b
+    done < <(touch-device-names "$TOP_TOUCH_PID")
+    while IFS= read -r name; do
+      [ -n "$name" ] && { map_one 1267 16986 "$name" "eDP-2"; found=1; }  # 04f3:425a
+    done < <(touch-device-names "$BOT_TOUCH_PID")
+    if [ "$found" = 1 ]; then
+      kwin-reconfigure && echo "KWin reconfigured."
+    else
+      echo "No ELAN 425a/425b devices found in $INPUT_DEVICES" >&2; exit 1
+    fi
+    ;;
+
+  toggle-bottom-touch)
+    # Palm-rejection convenience: enable/disable the bottom touchscreen
+    # entirely so you can rest your hand while using the pen.
+    state_file="${XDG_RUNTIME_DIR:-/tmp}/duo-bottom-touch-off"
+    if [ -f "$state_file" ]; then target=true;  else target=false; fi
+    while IFS= read -r name; do
+      [ -z "$name" ] && continue
+      kwriteconfig6 --file kwinrc --group Libinput --group 1267 \
+        --group 16986 --group "$name" --key Enabled "$target"
+    done < <(touch-device-names "$BOT_TOUCH_PID")
+    if [ -f "$state_file" ]; then rm -f "$state_file"; else touch "$state_file"; fi
+    kwin-reconfigure
+    echo "bottom touch -> $target"
+    ;;
+
+  # ---- DE-agnostic: brightness / battery / kb backlight -----------------------
+  # No sudo hack. Run via the shipped systemd system units (root), or make the
+  # sysfs nodes group-writable with the shipped udev rule.
+  sync-backlight)
+    bl="$(bottom-backlight)"
+    src="$BACKLIGHT_DIR/intel_backlight"
+    dst="$BACKLIGHT_DIR/$bl"
+    cur="$(cat "$src/brightness")"
+    smax="$(cat "$src/max_brightness" 2>/dev/null || echo 0)"
+    dmax="$(cat "$dst/max_brightness" 2>/dev/null || echo 0)"
+    if [ "$smax" -gt 0 ] && [ "$dmax" -gt 0 ] && [ "$smax" != "$dmax" ]; then
+      cur=$(( cur * dmax / smax ))   # scale if the ranges ever differ
+    fi
+    echo "$cur" > "$dst/brightness"
+    ;;
+
+  watch-backlight)
+    "$0" sync-backlight
+    while inotifywait -qq -e modify "$BACKLIGHT_DIR/intel_backlight/brightness" ; do
+      "$0" sync-backlight
+    done
+    ;;
+
+  bat-limit)
+    echo "${2:-80}" > "$BAT_THRESHOLD"
+    ;;
+
+  set-kb-backlight)
+    python3 "$(dirname "$0")/bk.py" "$2"
+    ;;
+
+  *)
+    echo "Usage: duo <top|bottom|both|left-up|right-up|toggle|status|set-displays|apply-orientation|watch-displays|watch-rotation|set-tablet-mapping|toggle-bottom-touch|bat-limit [pct]|sync-backlight|watch-backlight|set-kb-backlight <0-3>>"
+    exit 1
+    ;;
+esac

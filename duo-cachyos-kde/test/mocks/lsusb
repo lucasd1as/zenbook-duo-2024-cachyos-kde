@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+echo "Bus 003 Device 002: ID 8087:0033 Intel Corp. Bluetooth"
+[ "${DUO_TEST_KB:-0}" = "1" ] && echo "Bus 003 Device 005: ID 0b05:1b2c ASUSTek Computer, Inc. ASUS Zenbook Duo Keyboard"
+exit 0

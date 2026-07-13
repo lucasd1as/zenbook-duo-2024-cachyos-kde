@@ -1,0 +1,11 @@
+[Unit]
+Description=Zenbook Duo: set battery charge limit
+After=multi-user.target
+
+[Service]
+Type=oneshot
+# change 80 to taste
+ExecStart=/opt/duo/duo bat-limit 80
+
+[Install]
+WantedBy=multi-user.target

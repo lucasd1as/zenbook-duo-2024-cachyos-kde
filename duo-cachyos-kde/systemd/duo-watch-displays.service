@@ -1,0 +1,13 @@
+[Unit]
+Description=Zenbook Duo: auto bottom-screen on/off (keyboard attach/detach)
+PartOf=graphical-session.target
+After=plasma-workspace.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=2
+ExecStart=/opt/duo/duo watch-displays
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+echo "kwriteconfig6 $*" >> "${DUO_TEST_LOG:-/tmp/duo-test.log}"

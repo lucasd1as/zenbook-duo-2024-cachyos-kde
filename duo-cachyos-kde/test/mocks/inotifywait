@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+cf="${DUO_TEST_INOTIFY_COUNT:-/tmp/duo-inotify-count}"
+n=$(cat "$cf" 2>/dev/null || echo 0)
+if [ "$n" -gt 0 ]; then echo $((n-1)) > "$cf"; exit 0; else exit 1; fi

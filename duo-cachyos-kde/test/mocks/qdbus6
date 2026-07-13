@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+echo "qdbus6 $*" >> "${DUO_TEST_LOG:-/tmp/duo-test.log}"

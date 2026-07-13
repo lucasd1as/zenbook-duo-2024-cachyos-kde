@@ -1,0 +1,73 @@
+{
+  "outputs": [
+    {
+      "id": 1,
+      "name": "eDP-1",
+      "type": "Panel",
+      "connected": true,
+      "enabled": true,
+      "priority": 1,
+      "currentModeId": "0",
+      "scale": 1.75,
+      "rotation": 1,
+      "pos": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "width": 2880,
+        "height": 1800
+      },
+      "modes": [
+        {
+          "id": "0",
+          "name": "2880x1800@120",
+          "size": {
+            "width": 2880,
+            "height": 1800
+          },
+          "refreshRate": 119.999
+        },
+        {
+          "id": "1",
+          "name": "2880x1800@60",
+          "size": {
+            "width": 2880,
+            "height": 1800
+          },
+          "refreshRate": 60.0
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "eDP-2",
+      "type": "Panel",
+      "connected": true,
+      "enabled": false,
+      "priority": 2,
+      "currentModeId": "0",
+      "scale": 1.75,
+      "rotation": 1,
+      "pos": {
+        "x": 0,
+        "y": 1029
+      },
+      "size": {
+        "width": 2880,
+        "height": 1800
+      },
+      "modes": [
+        {
+          "id": "0",
+          "name": "2880x1800@120",
+          "size": {
+            "width": 2880,
+            "height": 1800
+          },
+          "refreshRate": 119.999
+        }
+      ]
+    }
+  ]
+}
