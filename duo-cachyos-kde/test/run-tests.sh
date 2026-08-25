@@ -7,6 +7,7 @@ export DUO_BAT_THRESHOLD=$TESTDIR/sys/class/power_supply/BAT0/charge_control_end
 export DUO_INPUT_DEVICES=$TESTDIR/input-devices
 export DUO_USB_WATCH=$TESTDIR/sys
 export DUO_TEST_LOG=/tmp/duo-test.log
+export DUO_TEST_KSCREEN=$TESTDIR/kscreen-both.json
 DUO="$TESTDIR/../duo"
 PASS=0; FAIL=0
 ok()   { echo "  PASS: $1"; PASS=$((PASS+1)); }
@@ -78,6 +79,13 @@ clearlog; export DUO_TEST_KSCREEN=$TESTDIR/kscreen-nosize.json
 "$DUO" both
 grep -q 'output.eDP-2.position.0,1029' "$DUO_TEST_LOG" \
   && ok "computed y = round(1800/1.75) = 1029 (kscreen without .size field)" || { bad "fallback y"; grep position "$DUO_TEST_LOG"; }
+
+# last-resort fallback: kscreen query fails entirely -> y derived from configured
+# mode/scale (non-OLED defaults: 1200/1 = 1200)
+clearlog; export DUO_TEST_KSCREEN=$TESTDIR/does-not-exist.json
+"$DUO" both
+grep -q 'output.eDP-2.position.0,1200' "$DUO_TEST_LOG" \
+  && ok "fallback y from config defaults (1920x1200 @ scale 1 -> 1200)" || { bad "config fallback y"; grep position "$DUO_TEST_LOG"; }
 export DUO_TEST_KSCREEN=$TESTDIR/kscreen-both.json
 
 # external display connected -> auto management must NOT touch layout

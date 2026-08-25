@@ -11,11 +11,11 @@ set -o pipefail
 cd "$(dirname "$(realpath "$0")")"
 
 # ---------------------------------------------------------------------------
-# CONFIG - 3K OLED model defaults (2880x1800@120). For the 1080p model set:
-#   DUO_MODE="1920x1200@60"  DUO_SCALE=1
+# CONFIG - non-OLED 1080p model defaults (1920x1200@60). For the 3K OLED model set:
+#   DUO_MODE="2880x1800@120"  DUO_SCALE=1.75
 # ---------------------------------------------------------------------------
-PREFERRED_MODE="${DUO_MODE:-2880x1800@120}"
-UI_SCALE="${DUO_SCALE:-1.75}"
+PREFERRED_MODE="${DUO_MODE:-1920x1200@60}"
+UI_SCALE="${DUO_SCALE:-1}"
 KB_USB_ID="0b05:1b2c"          # detachable keyboard, docked over USB
 TOP_TOUCH_PID="425b"           # ELAN 04f3:425b -> top panel (eDP-1)
 BOT_TOUCH_PID="425a"           # ELAN 04f3:425a -> bottom panel (eDP-2)
@@ -52,15 +52,17 @@ function external-display-connected {
 # NOTE (validated against libkscreen source): on the Wayland backend, the JSON
 # ".size" field is the NATIVE mode resolution (transposed when rotated), not
 # the logical size -- so we always compute round(current mode height / scale).
-# Final fallback 1029 (= round(1800/1.75)) if the query fails.
+# Final fallback if the query fails: derived from the configured mode/scale.
 function logical-height {
-  local h
+  local h fb
+  fb="${PREFERRED_MODE#*x}"; fb="${fb%%@*}"                     # mode height
+  fb="$(awk -v h="$fb" -v s="$UI_SCALE" 'BEGIN{printf "%d", h/s+0.5}')"
   h="$(ksd -j 2>/dev/null | jq -r '
     .outputs[] | select(.name=="eDP-1") | . as $o |
     ( ($o.modes[]? | select(.id==$o.currentModeId) | .size.height)
       / ($o.scale // 1) + 0.5 | floor )' 2>/dev/null | head -n1)"
   case "$h" in
-    ''|null|*[!0-9]*) echo 1029 ;;
+    ''|null|*[!0-9]*) echo "$fb" ;;
     *) echo "$h" ;;
   esac
 }

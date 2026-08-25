@@ -11,6 +11,8 @@ zenbook-duo-2024-cachyos-kde/duo-cachyos-kde/install.sh
 
 Then reboot. The installer pulls dependencies, installs the scripts and services, and adds the `i915.enable_psr=0` kernel parameter (see notes below).
 
+Defaults target the non-OLED 1080p model (1920x1200@60, scale 1). On the 3K OLED model, set `DUO_MODE=2880x1800@120` and `DUO_SCALE=1.75` — add both to `/etc/environment` so the watcher services pick them up too, then reboot (or prefix individual `duo` commands with them).
+
 ## Commands
 
 ```
@@ -30,7 +32,7 @@ After install, detaching the keyboard turns on both panels, docking it turns off
 
 | Feature | Status |
 |---|---|
-| Dual 14" 2880x1800@120 OLED touch panels | Managed by `duo` (layouts, rotation, brightness sync, ICC). Needs `i915.enable_psr=0` (installer adds it) |
+| Dual 14" touch panels (1920x1200@60 IPS or 2880x1800@120 OLED) | Managed by `duo` (layouts, rotation, brightness sync, ICC). Defaults assume the IPS model; OLED needs `DUO_MODE`/`DUO_SCALE` overrides and `i915.enable_psr=0` (installer adds it) |
 | Touch + stylus (ASUS Pen 2.0) | Works; per-panel mapping via `duo set-tablet-mapping` (libwacom descriptors ship in Arch's `libwacom`) |
 | Detachable keyboard | Works docked (USB) and detached — pair it once over Bluetooth in System Settings. Backlight via `duo set-kb-backlight`, docked only. Touchpad palm rejection via the shipped libinput quirk |
 | Webcam (Intel IPU6 MIPI, not UVC) | Needs `libcamera` + PipeWire camera plugin (installer pulls both); PipeWire-camera apps only |
@@ -45,10 +47,10 @@ After install, detaching the keyboard turns on both panels, docking it turns off
 ## Notes
 
 - The CachyOS live ISO can hang on a black screen on this laptop. Boot the ISO with the nomodeset option, install, then boot the installed system normally without it.
-- Panel Self Refresh causes flicker on these OLEDs, so `i915.enable_psr=0` is required. The installer adds it via sdboot-manage or GRUB; with another bootloader, add it to the kernel command line yourself.
+- Panel Self Refresh causes flicker on the OLED panels, so `i915.enable_psr=0` is required there (harmless on the IPS model). The installer adds it via sdboot-manage or GRUB; with another bootloader, add it to the kernel command line yourself.
 - The webcam is an Intel IPU6 MIPI device, not UVC. It needs `libcamera` and the PipeWire camera plugin, and only works in apps that use PipeWire cameras (Firefox, recent Chromium).
 - The bottom panel occasionally comes back in the wrong state after suspend. The watch-displays service corrects it on the next USB event, or run `duo set-displays`. `duo-resume.service` re-applies the charge limit, which can reset across suspend.
-- To run both panels at 60 Hz on battery: `DUO_MODE=2880x1800@60 duo both`.
+- On the OLED model, to run both panels at 60 Hz on battery: `DUO_MODE=2880x1800@60 DUO_SCALE=1.75 duo both`.
 - ICC profiles from the upstream repo are installed to `~/.local/share/icc`; apply them per panel in System Settings under Display & Monitor.
 
 ## Files
