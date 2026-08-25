@@ -26,6 +26,22 @@ duo set-kb-backlight <0-3>     # detachable keyboard backlight
 
 After install, detaching the keyboard turns on both panels, docking it turns off the bottom one, rotating the device switches layouts via the accelerometer, and plugging in an external monitor pauses the automatic management.
 
+## Hardware status
+
+| Feature | Status |
+|---|---|
+| Dual 14" 2880x1800@120 OLED touch panels | Managed by `duo` (layouts, rotation, brightness sync, ICC). Needs `i915.enable_psr=0` (installer adds it) |
+| Touch + stylus (ASUS Pen 2.0) | Works; per-panel mapping via `duo set-tablet-mapping` (libwacom descriptors ship in Arch's `libwacom`) |
+| Detachable keyboard | Works docked (USB) and detached — pair it once over Bluetooth in System Settings. Backlight via `duo set-kb-backlight`, docked only. Touchpad palm rejection via the shipped libinput quirk |
+| Webcam (Intel IPU6 MIPI, not UVC) | Needs `libcamera` + PipeWire camera plugin (installer pulls both); PipeWire-camera apps only |
+| Audio (Intel SOF, Harman Kardon speakers) | Works with `sof-firmware` (installer pulls it) |
+| Wi-Fi 6E / Bluetooth (Intel AX211) | Works out of the box |
+| Fn keys, keyboard hotkeys | Work out of the box (`asus-wmi` kernel driver) |
+| Accelerometer / ambient light sensor | Exposed via `iio-sensor-proxy`; rotation automated by the watch-rotation service |
+| Suspend (s2idle) | Works; see resume quirks in the notes below |
+| Battery (75 Wh) | Charge limit via `duo bat-limit`, applied at boot and re-applied after resume |
+| Fingerprint reader | Not present on this model; the IR face camera has no Linux support |
+
 ## Notes
 
 - The CachyOS live ISO can hang on a black screen on this laptop. Boot the ISO with the nomodeset option, install, then boot the installed system normally without it.
@@ -49,6 +65,7 @@ systemd/duo-resume.service           re-apply limit after resume
 systemd/duo-watch-displays.service   keyboard attach/detach handling
 systemd/duo-watch-rotation.service   accelerometer handling
 udev/99-zenbook-duo.rules            kb-backlight USB access, backlight perms
+libinput/local-overrides.quirks      keyboard touchpad palm rejection (from upstream)
 icc_color_profiles/                  from upstream repo
 ```
 
