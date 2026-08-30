@@ -23,6 +23,17 @@ echo "==> Installing udev rules"
 sudo install -m 644 udev/99-zenbook-duo.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger
 
+echo "==> Installing libinput quirks (keyboard touchpad palm rejection)"
+QUIRKS_DST=/etc/libinput/local-overrides.quirks
+if [ ! -e "$QUIRKS_DST" ]; then
+  sudo mkdir -p /etc/libinput
+  sudo install -m 644 libinput/local-overrides.quirks "$QUIRKS_DST"
+elif cmp -s libinput/local-overrides.quirks "$QUIRKS_DST"; then
+  echo "    already installed"
+else
+  echo "    $QUIRKS_DST already exists and differs; merge libinput/local-overrides.quirks into it manually"
+fi
+
 echo "==> Installing system services (brightness sync, battery limit, resume hook)"
 sudo install -m 644 systemd/duo-brightness-sync.service /etc/systemd/system/
 sudo install -m 644 systemd/duo-bat-limit.service       /etc/systemd/system/
